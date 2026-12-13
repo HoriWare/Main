@@ -1,3 +1,4 @@
+-- esp.lua (fixed transparency)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -9,9 +10,9 @@ local ESP_SETTINGS = {
     Enabled = false,
 
     ShowBox = false,
-    BoxType = "2D", -- "2D" | "Corner Box Esp"
+    BoxType = "2D",
     BoxColor = Color3.fromRGB(255, 255, 255),
-    BoxOutlineColor = Color3.fromRGB(255, 255, 255), -- was black
+    BoxOutlineColor = Color3.fromRGB(255, 255, 255),
 
     ShowName = false,
     NameColor = Color3.fromRGB(255, 255, 255),
@@ -55,20 +56,12 @@ local Bones = {
 
 local cache = {}
 
-local function applySolid(obj)
-    if not obj then return end
-    -- support both executor transparency styles
-    pcall(function()
-        obj.Transparency = 0
-    end)
-end
-
 local function draw(class, props)
     local obj = Drawing.new(class)
     for k, v in pairs(props) do
         obj[k] = v
     end
-    applySolid(obj)
+    obj.Transparency = 1 -- VISIBLE on your executor
     return obj
 end
 
@@ -90,7 +83,7 @@ local function createEsp(player)
         name = draw("Text", {
             Center = true,
             Outline = true,
-            OutlineColor = Color3.fromRGB(255, 255, 255),
+            OutlineColor = white,
             Size = 14,
             Color = white,
             Visible = false,
@@ -98,7 +91,7 @@ local function createEsp(player)
         distance = draw("Text", {
             Center = true,
             Outline = true,
-            OutlineColor = Color3.fromRGB(255, 255, 255),
+            OutlineColor = white,
             Size = 13,
             Color = white,
             Visible = false,
@@ -231,7 +224,7 @@ local function setCorner(lines, pos, size, color)
         l.To = Vector2.new(s[3], s[4])
         l.Color = color
         l.Thickness = 1
-        applySolid(l)
+        l.Transparency = 1
         l.Visible = true
     end
     for i = 9, 16 do
@@ -289,7 +282,7 @@ local function updateEsp()
             esp.name.Text = player.Name
             esp.name.Color = ESP_SETTINGS.NameColor
             esp.name.OutlineColor = ESP_SETTINGS.NameColor
-            applySolid(esp.name)
+            esp.name.Transparency = 1
             esp.name.Position = Vector2.new(top.X, boxPos.Y - 16)
             esp.name.Visible = true
         else
@@ -307,13 +300,13 @@ local function updateEsp()
                 esp.boxOutline.Size = boxSize
                 esp.boxOutline.Position = boxPos
                 esp.boxOutline.Color = ESP_SETTINGS.BoxOutlineColor
-                applySolid(esp.boxOutline)
+                esp.boxOutline.Transparency = 1
                 esp.boxOutline.Visible = true
 
                 esp.box.Size = boxSize
                 esp.box.Position = boxPos
                 esp.box.Color = ESP_SETTINGS.BoxColor
-                applySolid(esp.box)
+                esp.box.Transparency = 1
                 esp.box.Visible = true
             end
         else
@@ -330,13 +323,13 @@ local function updateEsp()
             esp.healthOutline.From = Vector2.new(x, y1)
             esp.healthOutline.To = Vector2.new(x, boxPos.Y)
             esp.healthOutline.Color = ESP_SETTINGS.HealthOutlineColor
-            applySolid(esp.healthOutline)
+            esp.healthOutline.Transparency = 1
             esp.healthOutline.Visible = true
 
             esp.health.From = Vector2.new(x, y1)
             esp.health.To = Vector2.new(x, y1 - boxSize.Y * hp)
             esp.health.Color = ESP_SETTINGS.HealthLowColor:Lerp(ESP_SETTINGS.HealthHighColor, hp)
-            applySolid(esp.health)
+            esp.health.Transparency = 1
             esp.health.Visible = true
         else
             esp.health.Visible = false
@@ -348,7 +341,7 @@ local function updateEsp()
             esp.distance.Text = string.format("%.0fm", dist)
             esp.distance.Color = ESP_SETTINGS.DistanceColor
             esp.distance.OutlineColor = ESP_SETTINGS.DistanceColor
-            applySolid(esp.distance)
+            esp.distance.Transparency = 1
             esp.distance.Position = Vector2.new(top.X, boxPos.Y + boxSize.Y + 4)
             esp.distance.Visible = true
         else
@@ -368,7 +361,7 @@ local function updateEsp()
                         line.From = Vector2.new(p1.X, p1.Y)
                         line.To = Vector2.new(p2.X, p2.Y)
                         line.Color = ESP_SETTINGS.SkeletonsColor
-                        applySolid(line)
+                        line.Transparency = 1
                         line.Visible = true
                     else
                         line.Visible = false
@@ -394,7 +387,7 @@ local function updateEsp()
             esp.tracer.To = Vector2.new(rootPos.X, rootPos.Y)
             esp.tracer.Color = ESP_SETTINGS.TracerColor
             esp.tracer.Thickness = ESP_SETTINGS.TracerThickness
-            applySolid(esp.tracer)
+            esp.tracer.Transparency = 1
             esp.tracer.Visible = true
         else
             esp.tracer.Visible = false
