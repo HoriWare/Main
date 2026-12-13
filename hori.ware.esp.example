@@ -5,9 +5,16 @@ ESP.ShowBox = true
 ESP.BoxType = "Corner Box Esp"
 ESP.ShowName = true
 ESP.ShowHealth = true
-ESP.ShowTracer = true
 ESP.ShowDistance = true
+ESP.ShowTracer = true
 ESP.ShowSkeletons = true
 
-ESP.Teamcheck = false
-ESP.WallCheck = false
+-- colors (all controllable)
+ESP.BoxColor = Color3.fromRGB(255, 255, 255)
+ESP.BoxOutlineColor = Color3.fromRGB(0, 0, 0)
+ESP.NameColor = Color3.fromRGB(255, 255, 255)
+ESP.DistanceColor = Color3.fromRGB(255, 255, 255)
+ESP.TracerColor = Color3.fromRGB(255, 255, 255)
+ESP.SkeletonsColor = Color3.fromRGB(255, 255, 255)
+ESP.HealthHighColor = Color3.fromRGB(0, 255, 0)
+ESP.HealthLowColor = Color3.fromRGB(255, 0, 0)
