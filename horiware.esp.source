@@ -1,0 +1,416 @@
+-- esp.lua (improved)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local ESP_SETTINGS = {
+    Enabled = false,
+
+    ShowBox = false,
+    BoxType = "2D", -- "2D" | "Corner Box Esp"
+    BoxColor = Color3.new(1, 1, 1),
+    BoxOutlineColor = Color3.new(0, 0, 0),
+
+    ShowName = false,
+    NameColor = Color3.new(1, 1, 1),
+
+    ShowHealth = false,
+    HealthHighColor = Color3.new(0, 1, 0),
+    HealthLowColor = Color3.new(1, 0, 0),
+    HealthOutlineColor = Color3.new(0, 0, 0),
+
+    ShowDistance = false,
+    DistanceColor = Color3.new(1, 1, 1),
+
+    ShowTracer = false,
+    TracerColor = Color3.new(1, 1, 1),
+    TracerThickness = 1,
+    TracerPosition = "Bottom", -- "Top" | "Middle" | "Bottom"
+
+    ShowSkeletons = false,
+    SkeletonsColor = Color3.new(1, 1, 1),
+
+    Teamcheck = false,
+    WallCheck = false,
+}
+
+local Bones = {
+    {"Head", "UpperTorso"},
+    {"UpperTorso", "LowerTorso"},
+    {"UpperTorso", "LeftUpperArm"},
+    {"LeftUpperArm", "LeftLowerArm"},
+    {"LeftLowerArm", "LeftHand"},
+    {"UpperTorso", "RightUpperArm"},
+    {"RightUpperArm", "RightLowerArm"},
+    {"RightLowerArm", "RightHand"},
+    {"LowerTorso", "LeftUpperLeg"},
+    {"LeftUpperLeg", "LeftLowerLeg"},
+    {"LeftLowerLeg", "LeftFoot"},
+    {"LowerTorso", "RightUpperLeg"},
+    {"RightUpperLeg", "RightLowerLeg"},
+    {"RightLowerLeg", "RightFoot"},
+}
+
+local cache = {}
+
+local function draw(class, props)
+    local obj = Drawing.new(class)
+    for k, v in pairs(props) do
+        obj[k] = v
+    end
+    return obj
+end
+
+local function safeRemove(obj)
+    if obj then
+        pcall(function() obj:Remove() end)
+    end
+end
+
+local function hideDrawingList(list)
+    for _, d in ipairs(list) do
+        if d and d.Visible ~= nil then
+            d.Visible = false
+        elseif type(d) == "table" and d[1] and d[1].Visible ~= nil then
+            d[1].Visible = false
+        end
+    end
+end
+
+local function createEsp(player)
+    if cache[player] then return end
+
+    local esp = {
+        name = draw("Text", {
+            Center = true,
+            Outline = true,
+            Size = 14,
+            Color = ESP_SETTINGS.NameColor,
+            Visible = false,
+        }),
+        distance = draw("Text", {
+            Center = true,
+            Outline = true,
+            Size = 13,
+            Color = ESP_SETTINGS.DistanceColor,
+            Visible = false,
+        }),
+        box = draw("Square", {
+            Thickness = 1,
+            Filled = false,
+            Color = ESP_SETTINGS.BoxColor,
+            Visible = false,
+        }),
+        boxOutline = draw("Square", {
+            Thickness = 3,
+            Filled = false,
+            Color = ESP_SETTINGS.BoxOutlineColor,
+            Visible = false,
+        }),
+        health = draw("Line", {
+            Thickness = 2,
+            Visible = false,
+        }),
+        healthOutline = draw("Line", {
+            Thickness = 4,
+            Color = ESP_SETTINGS.HealthOutlineColor,
+            Visible = false,
+        }),
+        tracer = draw("Line", {
+            Thickness = ESP_SETTINGS.TracerThickness,
+            Color = ESP_SETTINGS.TracerColor,
+            Visible = false,
+        }),
+        boxLines = {},
+        skeletonLines = {},
+    }
+
+    -- corner lines (8 main + 8 outline)
+    for i = 1, 16 do
+        esp.boxLines[i] = draw("Line", {
+            Thickness = (i > 8) and 3 or 1,
+            Color = (i > 8) and ESP_SETTINGS.BoxOutlineColor or ESP_SETTINGS.BoxColor,
+            Visible = false,
+        })
+    end
+
+    -- skeleton lines
+    for i = 1, #Bones do
+        esp.skeletonLines[i] = draw("Line", {
+            Thickness = 1.5,
+            Color = ESP_SETTINGS.SkeletonsColor,
+            Visible = false,
+        })
+    end
+
+    cache[player] = esp
+end
+
+local function removeEsp(player)
+    local esp = cache[player]
+    if not esp then return end
+
+    safeRemove(esp.name)
+    safeRemove(esp.distance)
+    safeRemove(esp.box)
+    safeRemove(esp.boxOutline)
+    safeRemove(esp.health)
+    safeRemove(esp.healthOutline)
+    safeRemove(esp.tracer)
+
+    for _, l in ipairs(esp.boxLines) do
+        safeRemove(l)
+    end
+    for _, l in ipairs(esp.skeletonLines) do
+        safeRemove(l)
+    end
+
+    cache[player] = nil
+end
+
+local function hideEsp(esp)
+    esp.name.Visible = false
+    esp.distance.Visible = false
+    esp.box.Visible = false
+    esp.boxOutline.Visible = false
+    esp.health.Visible = false
+    esp.healthOutline.Visible = false
+    esp.tracer.Visible = false
+    hideDrawingList(esp.boxLines)
+    hideDrawingList(esp.skeletonLines)
+end
+
+local function sameTeam(player)
+    if not ESP_SETTINGS.Teamcheck then return false end
+    if not player.Team or not LocalPlayer.Team then return false end
+    return player.Team == LocalPlayer.Team
+end
+
+local function behindWall(character)
+    if not ESP_SETTINGS.WallCheck then return false end
+    local root = character:FindFirstChild("HumanoidRootPart")
+    if not root then return false end
+
+    local origin = Camera.CFrame.Position
+    local dir = root.Position - origin
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {LocalPlayer.Character, character}
+    params.IgnoreWater = true
+
+    local result = Workspace:Raycast(origin, dir, params)
+    return result ~= nil and not result.Instance:IsDescendantOf(character)
+end
+
+local function setCornerBox(lines, pos, size, color, outlineColor)
+    local x, y = pos.X, pos.Y
+    local w, h = size.X, size.Y
+    local lw, lh = w / 4, h / 5
+
+    local function set(i, from, to, col, thick)
+        local l = lines[i]
+        l.From = from
+        l.To = to
+        l.Color = col
+        l.Thickness = thick
+        l.Visible = true
+    end
+
+    -- outline first
+    local o = outlineColor
+    set(9,  Vector2.new(x, y), Vector2.new(x + lw, y), o, 3)
+    set(10, Vector2.new(x, y), Vector2.new(x, y + lh), o, 3)
+    set(11, Vector2.new(x + w - lw, y), Vector2.new(x + w, y), o, 3)
+    set(12, Vector2.new(x + w, y), Vector2.new(x + w, y + lh), o, 3)
+    set(13, Vector2.new(x, y + h - lh), Vector2.new(x, y + h), o, 3)
+    set(14, Vector2.new(x, y + h), Vector2.new(x + lw, y + h), o, 3)
+    set(15, Vector2.new(x + w - lw, y + h), Vector2.new(x + w, y + h), o, 3)
+    set(16, Vector2.new(x + w, y + h - lh), Vector2.new(x + w, y + h), o, 3)
+
+    -- main
+    local c = color
+    set(1, Vector2.new(x, y), Vector2.new(x + lw, y), c, 1)
+    set(2, Vector2.new(x, y), Vector2.new(x, y + lh), c, 1)
+    set(3, Vector2.new(x + w - lw, y), Vector2.new(x + w, y), c, 1)
+    set(4, Vector2.new(x + w, y), Vector2.new(x + w, y + lh), c, 1)
+    set(5, Vector2.new(x, y + h - lh), Vector2.new(x, y + h), c, 1)
+    set(6, Vector2.new(x, y + h), Vector2.new(x + lw, y + h), c, 1)
+    set(7, Vector2.new(x + w - lw, y + h), Vector2.new(x + w, y + h), c, 1)
+    set(8, Vector2.new(x + w, y + h - lh), Vector2.new(x + w, y + h), c, 1)
+end
+
+local function updateEsp()
+    for player, esp in pairs(cache) do
+        if not player.Parent then
+            removeEsp(player)
+            continue
+        end
+
+        local character = player.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        local head = character and character:FindFirstChild("Head")
+
+        if not ESP_SETTINGS.Enabled
+            or not character
+            or not humanoid
+            or not root
+            or not head
+            or humanoid.Health <= 0
+            or sameTeam(player)
+            or behindWall(character)
+        then
+            hideEsp(esp)
+            continue
+        end
+
+        local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+        if not onScreen then
+            hideEsp(esp)
+            continue
+        end
+
+        local top = Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.4, 0))
+        local bottom = Camera:WorldToViewportPoint(root.Position - Vector3.new(0, 3.05, 0))
+        local height = math.abs(top.Y - bottom.Y)
+        local width = height * 0.55
+        local boxSize = Vector2.new(width, height)
+        local boxPos = Vector2.new(top.X - width / 2, top.Y)
+
+        -- name
+        if ESP_SETTINGS.ShowName then
+            esp.name.Text = player.Name
+            esp.name.Color = ESP_SETTINGS.NameColor
+            esp.name.Position = Vector2.new(top.X, boxPos.Y - 16)
+            esp.name.Visible = true
+        else
+            esp.name.Visible = false
+        end
+
+        -- box
+        if ESP_SETTINGS.ShowBox then
+            if ESP_SETTINGS.BoxType == "Corner Box Esp" then
+                esp.box.Visible = false
+                esp.boxOutline.Visible = false
+                setCornerBox(esp.boxLines, boxPos, boxSize, ESP_SETTINGS.BoxColor, ESP_SETTINGS.BoxOutlineColor)
+            else
+                for _, l in ipairs(esp.boxLines) do
+                    l.Visible = false
+                end
+                esp.boxOutline.Size = boxSize
+                esp.boxOutline.Position = boxPos
+                esp.boxOutline.Color = ESP_SETTINGS.BoxOutlineColor
+                esp.boxOutline.Visible = true
+
+                esp.box.Size = boxSize
+                esp.box.Position = boxPos
+                esp.box.Color = ESP_SETTINGS.BoxColor
+                esp.box.Visible = true
+            end
+        else
+            esp.box.Visible = false
+            esp.boxOutline.Visible = false
+            for _, l in ipairs(esp.boxLines) do
+                l.Visible = false
+            end
+        end
+
+        -- health bar
+        if ESP_SETTINGS.ShowHealth then
+            local hp = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
+            local x = boxPos.X - 6
+            local y1 = boxPos.Y + boxSize.Y
+            local y2 = boxPos.Y
+
+            esp.healthOutline.From = Vector2.new(x, y1)
+            esp.healthOutline.To = Vector2.new(x, y2)
+            esp.healthOutline.Color = ESP_SETTINGS.HealthOutlineColor
+            esp.healthOutline.Visible = true
+
+            esp.health.From = Vector2.new(x, y1)
+            esp.health.To = Vector2.new(x, y1 - (boxSize.Y * hp))
+            esp.health.Color = ESP_SETTINGS.HealthLowColor:Lerp(ESP_SETTINGS.HealthHighColor, hp)
+            esp.health.Visible = true
+        else
+            esp.health.Visible = false
+            esp.healthOutline.Visible = false
+        end
+
+        -- distance
+        if ESP_SETTINGS.ShowDistance then
+            local dist = (Camera.CFrame.Position - root.Position).Magnitude
+            esp.distance.Text = string.format("%.0fm", dist)
+            esp.distance.Color = ESP_SETTINGS.DistanceColor
+            esp.distance.Position = Vector2.new(top.X, boxPos.Y + boxSize.Y + 4)
+            esp.distance.Visible = true
+        else
+            esp.distance.Visible = false
+        end
+
+        -- skeleton
+        if ESP_SETTINGS.ShowSkeletons then
+            for i, pair in ipairs(Bones) do
+                local a = character:FindFirstChild(pair[1])
+                local b = character:FindFirstChild(pair[2])
+                local line = esp.skeletonLines[i]
+                if a and b then
+                    local p1, on1 = Camera:WorldToViewportPoint(a.Position)
+                    local p2, on2 = Camera:WorldToViewportPoint(b.Position)
+                    if on1 and on2 then
+                        line.From = Vector2.new(p1.X, p1.Y)
+                        line.To = Vector2.new(p2.X, p2.Y)
+                        line.Color = ESP_SETTINGS.SkeletonsColor
+                        line.Visible = true
+                    else
+                        line.Visible = false
+                    end
+                else
+                    line.Visible = false
+                end
+            end
+        else
+            for _, line in ipairs(esp.skeletonLines) do
+                line.Visible = false
+            end
+        end
+
+        -- tracer
+        if ESP_SETTINGS.ShowTracer then
+            local fromY = Camera.ViewportSize.Y
+            if ESP_SETTINGS.TracerPosition == "Top" then
+                fromY = 0
+            elseif ESP_SETTINGS.TracerPosition == "Middle" then
+                fromY = Camera.ViewportSize.Y / 2
+            end
+            esp.tracer.From = Vector2.new(Camera.ViewportSize.X / 2, fromY)
+            esp.tracer.To = Vector2.new(pos.X, pos.Y)
+            esp.tracer.Color = ESP_SETTINGS.TracerColor
+            esp.tracer.Thickness = ESP_SETTINGS.TracerThickness
+            esp.tracer.Visible = true
+        else
+            esp.tracer.Visible = false
+        end
+    end
+end
+
+-- player tracking
+for _, player in ipairs(Players:GetPlayers()) do
+    if player ~= LocalPlayer then
+        createEsp(player)
+    end
+end
+
+Players.PlayerAdded:Connect(function(player)
+    if player ~= LocalPlayer then
+        createEsp(player)
+    end
+end)
+
+Players.PlayerRemoving:Connect(removeEsp)
+
+RunService.RenderStepped:Connect(updateEsp)
+
+return ESP_SETTINGS
