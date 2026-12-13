@@ -1,0 +1,13 @@
+local ESP = loadstring(game:HttpGet("https://raw.githubusercontent.com/HoriWare/Main/refs/heads/main/horiware.esp.source"))()
+
+ESP.Enabled = true
+ESP.ShowBox = true
+ESP.BoxType = "Corner Box Esp"
+ESP.ShowName = true
+ESP.ShowHealth = true
+ESP.ShowTracer = true
+ESP.ShowDistance = true
+ESP.ShowSkeletons = true
+
+ESP.Teamcheck = false
+ESP.WallCheck = false
